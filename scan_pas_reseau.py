@@ -16,8 +16,8 @@ Pour chaque concentration de bore de l_bore et chaque pas :
 On en deduit, pour chaque bore, le Vm/Vf limite (MTC = 0) et le MTC au point nominal REP.
 Hypothese : seul l'effet de densite est pris en compte dans le MTC (composante dominante).
 Le script trace aussi la geometrie du crayon (png) au pas min, nominal et max, et les facteurs
-p (antitrappe) et f (utilisation thermique) sans bore (formule des 4 facteurs, k_eff = k_inf sans fuite).
-Enfin, sans bore, il refait k_inf, les 4 facteurs et le MTC pour plusieurs enrichissements (L_ENR).
+p (antitrappe) et f (utilisation thermique) a BORE_BASE ppm (formule des 4 facteurs, k_eff = k_inf sans fuite).
+Enfin, a BORE_BASE ppm, il refait k_inf, les 4 facteurs et le MTC pour plusieurs enrichissements (L_ENR).
 
 A lancer DANS la VM apptainer (openmc n'est installe que la) :
     cd ~/optimum-moderation-REP
@@ -36,7 +36,8 @@ l_bore   = [0, 500, 1000, 1500, 2000]                                    # conce
 l_pitch  = np.unique(np.append(np.round(np.linspace(0.95, 2.20, 12), 3), PITCH_REF))   # pas (cm), > 2*r2 = 0.92
 F_PERT   = 0.90                                                          # eau dilatee : densite x F_PERT (pour le MTC)
 DILAT    = -2.7e-3                                                       # (1/d) dd/dT de l'eau a ~300 C, 155 bar (1/K)
-L_ENR    = [0.02, 0.03, 0.04]                                            # enrichissements en U235 (fraction atomique), sans bore
+BORE_BASE = 1500                                                        # bore (ppm) des etudes 4 facteurs et enrichissement
+L_ENR    = [0.02, 0.03, 0.04]                                            # enrichissements en U235 (fraction atomique)
 
 
 def pitch_de(r):                                                         # pas (cm) correspondant a un Vm/Vf
@@ -67,7 +68,7 @@ def limite_mtc(l_r, l_mtc):
     return np.nan
 
 
-def trace_facteurs(l_r, ETA, EPS, P, Fu, K, DK, r_ref, cond, fichier):
+def trace_facteurs(l_r, ETA, EPS, P, Fu, K, DK, r_ref, cond, fichier, bore=0):
     """Figure de la formule des 4 facteurs : k_eff = k_inf = eta * epsilon * p * f (milieu infini, sans fuite).
     En haut : tous les termes et k_eff sur le meme graphe ; en bas : zoom sur p, f et p x f."""
     i_k, i_pf = int(np.argmax(K)), int(np.argmax(P*Fu))
@@ -90,8 +91,8 @@ def trace_facteurs(l_r, ETA, EPS, P, Fu, K, DK, r_ref, cond, fichier):
     ax1.annotate(f"optimum de moderation\nVm/Vf ~ {l_r[i_k]:.2f}, k = {K[i_k]:.3f}", (l_r[i_k], K[i_k]),
                  xytext=(10, 22), textcoords="offset points", fontsize=9)
     ax1.set_ylabel("Valeur du facteur")
-    ax1.set_title(r"$k_{eff} = \eta \cdot \varepsilon \cdot p \cdot f$  -  crayon UO2 3 %, sans bore, "
-                  f"conditions {cond}")
+    ax1.set_title(r"$k_{eff} = \eta \cdot \varepsilon \cdot p \cdot f$  -  crayon UO2 3 %, "
+                  f"bore {bore} ppm, conditions {cond}")
 
     ax2.plot(l_r, P,    "o-", color="#2a6fb0", lw=2, label=r"$p$ : antitrappe (augmente avec l'eau)")
     ax2.plot(l_r, Fu,   "s-", color="#c0392b", lw=2, label=r"$f$ : utilisation thermique (diminue avec l'eau)")
@@ -207,31 +208,31 @@ if __name__ == "__main__":
         bx.grid(alpha=0.3)
     fig2.savefig(os.path.join(DIR_RES, f"synthese_bore{SUF}.png"), dpi=150)
 
-    #################################################### Figure 3 : facteurs p et f sans bore (formule des 4 facteurs)
-    print("\nFacteurs de la formule des 4 facteurs (sans bore) :")
-    FAC = np.array([calcule_facteurs(p, COND) for p in l_pitch])         # colonnes : k, dk, eta, eps, p, f
+    #################################################### Figure 3 : facteurs p et f a BORE_BASE ppm (formule des 4 facteurs)
+    print(f"\nFacteurs de la formule des 4 facteurs (bore {BORE_BASE} ppm) :")
+    FAC = np.array([calcule_facteurs(p, COND, BORE_BASE) for p in l_pitch])         # colonnes : k, dk, eta, eps, p, f
     Kf, DKf, ETA, EPS, P, Fu = FAC.T
     print(f"{'pas (cm)':>8} {'Vm/Vf':>6} {'eta':>7} {'eps':>7} {'p':>7} {'f':>7} {'p*f':>7} "
           f"{'eta.eps.p.f':>11} {'k_eff OpenMC':>20}")
     for i in range(npi):
         print(f"{l_pitch[i]:8.3f} {l_r[i]:6.2f} {ETA[i]:7.4f} {EPS[i]:7.4f} {P[i]:7.4f} {Fu[i]:7.4f} "
               f"{P[i]*Fu[i]:7.4f} {ETA[i]*EPS[i]*P[i]*Fu[i]:11.5f} {Kf[i]:11.5f} +- {DKf[i]:.5f}")
-    np.savetxt(os.path.join(DIR_RES, f"facteurs_4{SUF}.txt"),
+    np.savetxt(os.path.join(DIR_RES, f"facteurs_4_bore{BORE_BASE}{SUF}.txt"),
                np.column_stack([l_pitch, l_r, ETA, EPS, P, Fu, P*Fu, Kf, DKf]),
-               header=f"conditions {COND}, eau {densite_eau(COND)} g/cm3, sans bore, coupure thermique 0.625 eV\n"
+               header=f"conditions {COND}, eau {densite_eau(COND)} g/cm3, bore {BORE_BASE} ppm, coupure thermique 0.625 eV\n"
                       "pitch_cm  Vm_sur_Vf  eta  epsilon  p  f  p*f  k_eff(=k_inf)  sigma_k", fmt="%.5f")
 
     trace_facteurs(l_r, ETA, EPS, P, Fu, Kf, DKf, l_r[i_ref], COND,
-                   os.path.join(DIR_RES, f"facteurs_4{SUF}.png"))
-    #################################################### Figure 4 : effet de l'enrichissement (sans bore)
-    print("\n===== Effet de l'enrichissement (sans bore) =====")
+                   os.path.join(DIR_RES, f"facteurs_4_bore{BORE_BASE}{SUF}.png"), BORE_BASE)
+    #################################################### Figure 4 : effet de l'enrichissement a BORE_BASE ppm
+    print(f"\n===== Effet de l'enrichissement (bore {BORE_BASE} ppm) =====")
     ne = len(L_ENR)
     KE, DKE, ETAE, EPSE, PE, FE, KPE, DKPE = (np.zeros((ne, npi)) for _ in range(8))
     for ie, enr in enumerate(L_ENR):
         for ip, pitch in enumerate(l_pitch):
             KE[ie, ip], DKE[ie, ip], ETAE[ie, ip], EPSE[ie, ip], PE[ie, ip], FE[ie, ip] = \
-                calcule_facteurs(pitch, COND, 0, enr)                     # eau nominale + 4 facteurs
-            KPE[ie, ip], DKPE[ie, ip] = calcule_kinf(pitch, 0, F_PERT, COND, enr)   # eau dilatee (MTC)
+                calcule_facteurs(pitch, COND, BORE_BASE, enr)                     # eau nominale + 4 facteurs
+            KPE[ie, ip], DKPE[ie, ip] = calcule_kinf(pitch, BORE_BASE, F_PERT, COND, enr)   # eau dilatee (MTC)
             print(f"[{ie*npi + ip + 1:3d}/{ne*npi}] enrichissement {enr*100:g} %, pas {pitch:.3f} cm : "
                   f"k_inf = {KE[ie, ip]:.5f}", flush=True)
     rhoE,  drhoE  = reactivite(KE,  DKE)
@@ -246,10 +247,10 @@ if __name__ == "__main__":
         r_opt, k_opt = l_optE[ie]
         print(f" {enr*100:5.1f} % | {r_opt:5.2f} ({pitch_de(r_opt):.3f} cm)  {k_opt:.5f} | {l_limE[ie]:15.2f} | "
               f"{KE[ie, i_ref]:.5f}  {MTCE[ie, i_ref]:+6.1f} +- {DMTCE[ie, i_ref]:.1f}")
-    np.savetxt(os.path.join(DIR_RES, f"enrichissement{SUF}.txt"),
+    np.savetxt(os.path.join(DIR_RES, f"enrichissement_bore{BORE_BASE}{SUF}.txt"),
                [(enr, l_pitch[ip], l_r[ip], KE[ie, ip], DKE[ie, ip], ETAE[ie, ip], EPSE[ie, ip], PE[ie, ip],
                  FE[ie, ip], MTCE[ie, ip], DMTCE[ie, ip]) for ie, enr in enumerate(L_ENR) for ip in range(npi)],
-               header=f"conditions {COND}, sans bore\n"
+               header=f"conditions {COND}, bore {BORE_BASE} ppm\n"
                       "enrichissement  pitch_cm  Vm_sur_Vf  k_inf  sigma_k  eta  epsilon  p  f  MTC_pcm_K  sigma_MTC",
                fmt="%.5f")
 
@@ -263,7 +264,7 @@ if __name__ == "__main__":
         ex3.plot(l_r, PE[ie], "o-", ms=4, color=c, label=f"p ({nom})")
         ex3.plot(l_r, FE[ie], "s--", ms=4, color=c, label=f"f ({nom})")
     ex1.set_ylabel(r"$k_{eff} = k_\infty$ (sans fuite)")
-    ex1.set_title(f"Effet de l'enrichissement - crayon UO2, sans bore, conditions {COND} (etoiles = optimum)")
+    ex1.set_title(f"Effet de l'enrichissement - crayon UO2, bore {BORE_BASE} ppm, conditions {COND} (etoiles = optimum)")
     ex1.legend(title="Enrichissement U235", loc="lower right")
     ex2.axhline(0, color="k", lw=0.8)
     ex2.set_ylabel("MTC (pcm/K)")
@@ -275,5 +276,5 @@ if __name__ == "__main__":
         ex.axvline(l_r[i_ref], color="gray", ls="--")
         ex.grid(alpha=0.3)
     ex1.text(l_r[i_ref], 0.02, " REP nominal", transform=ex1.get_xaxis_transform(), color="gray", fontsize=9)
-    fig4.savefig(os.path.join(DIR_RES, f"enrichissement{SUF}.png"), dpi=150)
+    fig4.savefig(os.path.join(DIR_RES, f"enrichissement_bore{BORE_BASE}{SUF}.png"), dpi=150)
     plt.show()
