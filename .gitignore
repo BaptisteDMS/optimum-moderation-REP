@@ -222,8 +222,8 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
-# OpenMC : sorties lourdes et regenerables (on ne versionne que les scripts et les figures)
-*.h5
-*.xml
-tallies.out
-calculs/runs/
+# Sorties OpenMC
+runs/
+
+# Donnees nucleaires (2,3 Go) : ne pas versionner
+xsdata/
